@@ -77,6 +77,17 @@ class _FakeDrone:
         vel = SimpleNamespace(x_val=self.speed, y_val=0.0, z_val=0.0)
         return SimpleNamespace(kinematics_estimated=SimpleNamespace(linear_velocity=vel))
 
+    def simPause(self, on):
+        self.calls.append(("simPause", on))
+        self.paused = on
+
+    def simContinueForTime(self, seconds):
+        self.calls.append(("simContinueForTime", seconds))
+        self.paused = True  # the fake steps instantly and pauses again
+
+    def simIsPause(self):
+        return getattr(self, "paused", False)
+
     def simSetCameraFov(self, camera_name, fov, vehicle_name=""):
         self.calls.append(("simSetCameraFov", camera_name, fov, vehicle_name))
 
@@ -390,3 +401,99 @@ def test_aerial_app_round_trip_logs_pose(tmp_path, drones):
     rows = list(csv.DictReader(open(csv_path)))
     assert rows[0]["z"] == "-30.0" and float(rows[0]["latency_s"]) == pytest.approx(0.1)
     assert (tmp_path / "first_frame.jpg").exists()
+
+
+# --- lockstep, replay, placement ---------------------------------------------
+
+
+def test_lockstep_pauses_steps_and_unpauses(tmp_path, drones):
+    src = build_source(_load(tmp_path, _config(lockstep=True, fps=4.0, limit=3)))
+    src.open()
+    while src.next_frame() is not None:
+        pass
+    src.close()
+    calls = [c for c in drones[0].calls if c[0] in ("simPause", "simContinueForTime")]
+    assert calls[0] == ("simPause", True)
+    # One step between frames, none before the first: 3 frames, 2 steps of 1/fps.
+    assert [c for c in calls if c[0] == "simContinueForTime"] == [("simContinueForTime", 0.25)] * 2
+    assert calls[-1] == ("simPause", False)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"lockstep": True, "fps": 0.0},
+        {"replay_dir": "x", "lockstep": True, "fps": 2.0},
+        {"replay_dir": "x", "start": {}},
+        {"replay_dir": "x", "record_dir": "y"},
+    ],
+)
+def test_modes_that_cannot_hold_together_are_refused(tmp_path, bad):
+    with pytest.raises(Exception):
+        _load(tmp_path, _config(**bad))
+
+
+def test_record_then_replay_gives_the_same_frames_and_poses(tmp_path, drones, monkeypatch):
+    rec = tmp_path / "rec"
+    live = build_source(_load(tmp_path, _config(record_dir=str(rec), limit=3)))
+    live.open()
+    originals = []
+    while not live.exhausted():
+        originals.append(live.next_frame())
+    live.close()
+
+    # Replay must not touch the simulator at all.
+    monkeypatch.setitem(sys.modules, "airsim", None)
+    monkeypatch.setitem(sys.modules, "carla", None)
+    replay = build_source(_load(tmp_path, _config(replay_dir=str(rec), limit=None)))
+    replay.open()
+    again = []
+    while not replay.exhausted():
+        again.append(replay.next_frame())
+    assert replay.next_frame() is None
+    assert len(again) == 3
+    for a, b in zip(originals, again):
+        assert np.array_equal(a.image, b.image)
+        for k in ("x", "y", "z", "cam_x", "cam_pitch_deg", "sim_time_ns"):
+            assert a.meta[k] == b.meta[k]
+        assert b.meta["recorded_capture_time"] == a.meta["capture_time"]
+    with pytest.raises(RuntimeError, match="live simulator"):
+        replay.fly_to(0, 0, -10, 1)
+
+
+def test_replay_dir_without_an_index_is_refused(tmp_path, drones):
+    src = build_source(_load(tmp_path, _config(replay_dir=str(tmp_path))))
+    with pytest.raises(RuntimeError, match="frames.jsonl"):
+        src.open()
+
+
+def test_detector_on_the_drone_sends_results_not_frames(tmp_path, drones):
+    import csv
+
+    from cadet.core.codec import decode
+    from cadet.core.source import Frame
+    from examples.aerial_search.app import AerialSearchApp
+
+    raw = dict(
+        _config(),
+        experiment={"name": "t", "app": "aerial_search"},
+        app={"plugin": "aerial_search", "params": {"detector_on": "drone"}},
+    )
+    cfg = _load(tmp_path, raw)
+    server = AerialSearchApp.build_server(cfg, [])
+    server.setup()
+    server.warmup()  # no model on the ground: must not fail
+    csv_path = str(tmp_path / "log.csv")
+    client = AerialSearchApp.build_client(cfg, "r", 0, csv_path)
+    client.setup(SimpleNamespace(transport=SimpleNamespace(recv=lambda: None)))
+    img = np.full((480, 640, 3), 50, dtype=np.uint8)
+    payload = client.process_frame(Frame(image=img, meta={}), None)
+    assert len(payload) < 1000  # a result, not a 640x480 frame
+    client.on_frame_sent(None, None)
+    reply = decode(server.handle(payload))
+    assert reply["result"]["brightness"] == 50.0
+    client._replies.put((reply, client._sent[0] + 0.05))
+    client.translate_action(None, client.poll_reply(None), None)
+    client.finish(None)
+    row = next(csv.DictReader(open(csv_path)))
+    assert float(row["drone_detect_s"]) >= 0

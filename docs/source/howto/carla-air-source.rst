@@ -53,20 +53,37 @@ With ``connect_world: false`` the client needs only ``airsim`` (plain Python
 over msgpack-rpc) and no CARLA library, so it can run on Python 3.8, for
 example inside the NetWaggle image once ``airsim`` is installed there.
 
+Repeatable runs, render once and replay many
+--------------------------------------------
+
+- ``lockstep: true`` pauses the simulator and advances it ``1/fps`` of
+  simulated time per frame (AirSim ``simContinueForTime``), so the drone moves
+  the same distance between frames however slow the client or the link is.
+  The simulator is unpaused when the source closes.
+- ``record_dir`` saves each frame losslessly (``NNNNNN.png``) with its
+  metadata, one JSON line per frame in ``frames.jsonl``. The file is rewritten
+  by each run.
+- ``replay_dir`` reads that folder back instead of a simulator: same images,
+  same drone and camera poses, nothing connected. Sweep links and models over
+  one recorded flight this way. The flight helpers raise in this mode, and
+  ``start``, ``lockstep`` and ``record_dir`` are refused with it.
+- ``examples/aerial_search/record.yaml`` and ``replay.yaml`` are that pair.
+
 Known limits
 ------------
 
-- The simulator runs free; CADET does not pause or step it, so two runs of
-  the same config do not see identical frames.
+- Lockstep is AirSim's pause. Whether it also freezes CARLA's own actors
+  (walkers, traffic) inside CARLA-Air has not been checked.
 - The AirSim RPC from the client to the simulator is a second connection
   next to the emulated link. Under ``netem`` or ``netwaggle`` the client's
   namespace must still reach the simulator's port, and that traffic is not
-  meant to be shaped; this has not been run yet.
-- ``record_dir`` saves each frame losslessly with its pose, and the folder is
-  a valid ``replay`` source, but ``replay`` gives back the images and not the
-  poses (they stay in ``frames.jsonl``). Replaying a *closed-loop* search,
-  where the next view depends on the last answer, needs views rendered ahead
-  of time over a grid of positions; that is not built.
+  meant to be shaped; this has not been run yet. ``replay_dir`` avoids the
+  question, since a replaying client has no simulator connection.
+- A *closed-loop* search, where the next view depends on the last answer,
+  cannot be replayed from one recorded flight; it needs views rendered ahead
+  of time over a grid of positions, which is not built.
+- CARLA world coordinates (``ctx.source.world``) and AirSim's NED frame are
+  not converted into each other.
 
 Run the example
 ---------------

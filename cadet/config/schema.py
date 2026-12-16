@@ -403,6 +403,28 @@ class CarlaAirSource(_Strict):
     # line per frame in frames.jsonl, so a flight rendered once can be replayed
     # (the folder is a valid `replay` source). None records nothing.
     record_dir: Optional[str] = None
+    # Read a folder written by record_dir instead of a simulator: the same
+    # frames with the same poses, no AirSim and no CARLA. This is render once,
+    # replay many: one recorded flight, swept over link and model settings.
+    # The flight helpers are refused in this mode, since nothing can fly.
+    replay_dir: Optional[str] = None
+    # Repeatable runs: pause the simulator and advance it 1/fps of simulated
+    # time per frame (AirSim simContinueForTime), so the drone moves the same
+    # distance between frames whatever the client and the link are doing.
+    # Needs fps > 0. False leaves the simulator free-running.
+    lockstep: bool = False
+
+    @model_validator(mode="after")
+    def _modes_agree(self):
+        """Refuse settings that cannot hold together."""
+        if self.lockstep and not self.fps > 0:
+            raise ValueError("source.lockstep needs source.fps > 0 (the sim step is 1/fps)")
+        if self.replay_dir and (self.lockstep or self.record_dir or self.start):
+            raise ValueError(
+                "source.replay_dir reads a recording; lockstep, record_dir and start "
+                "need a live simulator and cannot be combined with it"
+            )
+        return self
     # Expected map name (e.g. "Town10HD"); checked against the CARLA world when
     # connect_world is on, and refused on a mismatch. None skips the check.
     map: Optional[str] = None

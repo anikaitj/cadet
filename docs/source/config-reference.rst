@@ -210,6 +210,14 @@ See :doc:`howto/carla-air-source`.
      - str (optional)
      - ``None``
      - save frames (PNG) and poses (``frames.jsonl``) for replay
+   * - ``replay_dir``
+     - str (optional)
+     - ``None``
+     - read a ``record_dir`` folder instead of a simulator
+   * - ``lockstep``
+     - bool
+     - ``False``
+     - pause the simulator, advance ``1/fps`` per frame
    * - ``map``
      - str (optional)
      - ``None``

@@ -43,8 +43,10 @@ How to configure it:
     ``vehicles`` to give each client node its own drone),
     ``source.camera`` (AirSim camera name, expected size, optional pitch),
     ``source.start`` (fixed start pose), ``source.fps`` (pull rate),
-    ``source.limit`` (frame cap) and
-    ``source.record_dir`` (save frames and poses for replay).
+    ``source.limit`` (frame cap), ``source.lockstep`` (pause the simulator and
+    step it 1/fps per frame, for repeatable runs), ``source.record_dir`` (save
+    frames and poses) and ``source.replay_dir`` (read such a recording back,
+    with no simulator).
 """
 
 import time
@@ -127,6 +129,9 @@ class CarlaAirSource(Source):
         self._start = src.start
         self._record_dir = src.record_dir
         self._record_fh = None
+        self._replay_dir = src.replay_dir
+        self._replay = None  # list of metadata dicts once a recording is loaded
+        self._lockstep = bool(src.lockstep)
         self._log = logger or (lambda m: None)
 
         self._carla_client = None
@@ -140,7 +145,13 @@ class CarlaAirSource(Source):
 
     # --- Source interface ---------------------------------------------------
     def prepare(self) -> None:
-        """Connect to AirSim (and, unless switched off, to the CARLA world)."""
+        """Connect to AirSim (and, unless switched off, to the CARLA world).
+
+        With ``replay_dir`` set, load the recording instead and connect to nothing.
+        """
+        if self._replay_dir:
+            self._load_replay()
+            return
         if self.drone is not None:
             return
         if self._connect_world:
@@ -176,17 +187,29 @@ class CarlaAirSource(Source):
     def open(self) -> None:
         """Connect, point the camera if a pitch is configured, and reset the count."""
         self.prepare()
+        self._i = 0
+        self._last = None
+        if self._replay is not None:
+            return
         if self._start is not None:
             self.reset_to_start()
         if self._cam.pitch_deg is not None:
             self.set_camera_pitch(self._cam.pitch_deg)
-        self._i = 0
-        self._last = None
+        if self._lockstep:
+            self.drone.simPause(True)
+            self._log(
+                "[carla_air] lockstep: simulator paused, {:.3f}s per frame".format(1.0 / self._fps)
+            )
 
     def next_frame(self) -> Optional[Frame]:
         if self._limit is not None and self._i >= self._limit:
             return None
-        if self._fps > 0 and self._last is not None:
+        if self._replay is not None:
+            return self._next_replayed()
+        if self._lockstep:
+            if self._i > 0:
+                self._step_sim(1.0 / self._fps)
+        elif self._fps > 0 and self._last is not None:
             dt = 1.0 / self._fps - (time.time() - self._last)
             if dt > 0:
                 time.sleep(dt)
@@ -219,15 +242,67 @@ class CarlaAirSource(Source):
 
         if self._record_fh is None:
             os.makedirs(self._record_dir, exist_ok=True)
-            self._record_fh = open(os.path.join(self._record_dir, "frames.jsonl"), "a")
+            # A new file per run: frame names restart at 000000, so appending
+            # to an older recording would point two lines at one image.
+            self._record_fh = open(os.path.join(self._record_dir, "frames.jsonl"), "w")
         name = "{:06d}.png".format(self._i)
         Image.fromarray(image).save(os.path.join(self._record_dir, name))
         self._record_fh.write(json.dumps(dict(meta, file=name)) + "\n")
         self._record_fh.flush()
 
+    def _step_sim(self, seconds: float) -> None:
+        """Advance a paused simulator by ``seconds`` of simulated time, then wait for it."""
+        self.drone.simContinueForTime(seconds)
+        deadline = time.monotonic() + max(5.0, 20 * seconds)
+        while not self.drone.simIsPause():
+            if time.monotonic() > deadline:
+                raise RuntimeError("lockstep: the simulator did not pause again after a step")
+            time.sleep(0.005)
+
+    def _load_replay(self) -> None:
+        import json
+        import os
+
+        if self._replay is not None:
+            return
+        index = os.path.join(self._replay_dir, "frames.jsonl")
+        if not os.path.isfile(index):
+            raise RuntimeError("replay_dir {!r} has no frames.jsonl".format(self._replay_dir))
+        with open(index) as fh:
+            self._replay = [json.loads(line) for line in fh if line.strip()]
+        self._log(
+            "[carla_air] replaying {} frames from {}".format(len(self._replay), self._replay_dir)
+        )
+
+    def _next_replayed(self) -> Optional[Frame]:
+        import os
+
+        import numpy as np
+        from PIL import Image
+
+        if self._i >= len(self._replay):
+            return None
+        if self._fps > 0 and self._last is not None:
+            dt = 1.0 / self._fps - (time.time() - self._last)
+            if dt > 0:
+                time.sleep(dt)
+        rec = dict(self._replay[self._i])
+        path = os.path.join(self._replay_dir, rec.pop("file"))
+        image = np.asarray(Image.open(path).convert("RGB"))
+        # The recorded capture time is kept as recorded_capture_time; this
+        # run's own capture time is now, which is what latency is measured from.
+        rec["recorded_capture_time"] = rec.pop("capture_time", None)
+        rec["capture_time"] = time.time()
+        rec["index"] = self._i
+        self._last = time.time()
+        self._i += 1
+        return Frame(image=image, meta=rec)
+
     def exhausted(self) -> bool:
-        """Only once ``limit`` frames are out; a simulator does not run dry."""
-        return self._limit is not None and self._i >= self._limit
+        """Once ``limit`` frames are out, or the recording is; a live simulator does not run dry."""
+        if self._limit is not None and self._i >= self._limit:
+            return True
+        return self._replay is not None and self._i >= len(self._replay)
 
     def close(self) -> None:
         # Nothing is spawned, so nothing is destroyed. The drone is left where
@@ -235,6 +310,11 @@ class CarlaAirSource(Source):
         if self._record_fh is not None:
             self._record_fh.close()
             self._record_fh = None
+        if self._lockstep and self.drone is not None:
+            try:
+                self.drone.simPause(False)  # never leave a shared simulator frozen
+            except Exception:
+                pass
         self.drone = None
         self._world = None
         self._carla_client = None
@@ -271,6 +351,7 @@ class CarlaAirSource(Source):
     # --- Drone helpers for apps ----------------------------------------------
     def pose(self) -> Dict[str, float]:
         """The drone's pose: NED position in metres and Euler angles in degrees."""
+        self._live_only("pose")
         import math
 
         p = self.drone.simGetVehiclePose(vehicle_name=self._vehicle)
@@ -286,12 +367,21 @@ class CarlaAirSource(Source):
 
     def set_camera_pitch(self, pitch_deg: float) -> None:
         """Point the configured camera to ``pitch_deg`` (see the sign note in the schema)."""
+        self._live_only("set_camera_pitch")
         import math
 
         a = self._airsim
         pose = a.Pose(a.Vector3r(0, 0, 0), a.to_quaternion(math.radians(pitch_deg), 0, 0))
         self.drone.simSetCameraPose(self._cam.name, pose, vehicle_name=self._vehicle)
         self._log("[carla_air] camera {} pitch set to {}".format(self._cam.name, pitch_deg))
+
+    def _live_only(self, what: str) -> None:
+        if self._replay is not None:
+            raise RuntimeError(
+                "{} needs a live simulator; this source is replaying {}".format(
+                    what, self._replay_dir
+                )
+            )
 
     @property
     def world(self):
@@ -305,6 +395,7 @@ class CarlaAirSource(Source):
 
     def set_camera_fov(self, fov_deg: float) -> None:
         """Change the configured camera's field of view (a zoom)."""
+        self._live_only("set_camera_fov")
         self.drone.simSetCameraFov(self._cam.name, float(fov_deg), vehicle_name=self._vehicle)
 
     def reset_to_start(self) -> None:
@@ -316,6 +407,7 @@ class CarlaAirSource(Source):
         puts it at the configured pose, starts a hover so the flight controller
         holds it, waits ``settle_s`` and logs how fast it is still moving.
         """
+        self._live_only("reset_to_start")
         import math
 
         a, st, v = self._airsim, self._start, self._vehicle
@@ -341,6 +433,7 @@ class CarlaAirSource(Source):
 
     def take_off(self) -> None:
         """Take API control, arm and take off. Blocks until AirSim reports done."""
+        self._live_only("take_off")
         self.drone.enableApiControl(True, vehicle_name=self._vehicle)
         self.drone.armDisarm(True, vehicle_name=self._vehicle)
         self.drone.takeoffAsync(vehicle_name=self._vehicle).join()
@@ -352,6 +445,7 @@ class CarlaAirSource(Source):
         while frames are pulled, which is what a client loop that must not stall
         wants; ``.join()`` the returned future to wait later.
         """
+        self._live_only("fly_to")
         fut = self.drone.moveToPositionAsync(x, y, z, speed, vehicle_name=self._vehicle)
         if wait:
             fut.join()
@@ -359,4 +453,5 @@ class CarlaAirSource(Source):
 
     def hover(self) -> None:
         """Stop and hold position."""
+        self._live_only("hover")
         self.drone.hoverAsync(vehicle_name=self._vehicle).join()

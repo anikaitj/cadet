@@ -22,7 +22,9 @@ source:
     {x: 0.0, y: 0.0, z: -40.0, yaw_deg: 0.0, settle_s: 2.0}
   fps: 2.0                   # pull rate; 0 = as fast as AirSim answers
   limit: 20                  # frames per run (not a default; null = until the run stops)
+  lockstep: false            # true: pause the sim, advance 1/fps per frame (repeatable)
   record_dir: null           # save frames + poses here to replay later
+  replay_dir: null           # read such a recording instead of a simulator
   map: Town10HD              # refused if the running map differs (not a default; null skips)
 nodes:
   - {name: drone, host: localhost, role: client, device: cpu}

@@ -292,6 +292,8 @@ Input from a drone camera in a running CARLA-Air simulator.
 | `limit` | int (optional) | `None` |  |
 | `start` | DroneStart (optional) | `None` |  |
 | `record_dir` | str (optional) | `None` |  |
+| `replay_dir` | str (optional) | `None` |  |
+| `lockstep` | bool | `False` |  |
 | `map` | str (optional) | `None` |  |
 
 ### `CarlaAirSettings`

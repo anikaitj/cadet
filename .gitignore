@@ -17,6 +17,9 @@ datasets/
 # --- run outputs ---
 outputs/
 **/outputs/
+# CARLA-Air flights saved by source.record_dir (examples/aerial_search/record.yaml)
+recordings/
+**/recordings/
 
 # --- python caches / byte-compiled ---
 __pycache__/

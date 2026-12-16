@@ -71,8 +71,11 @@ IMPLEMENTED = {
     # Each row carried the drone pose and the camera pose stamped on the image,
     # and the two agreed to within a metre. The client ran the CARLA-Air conda
     # env (Python 3.10) inside an Ubuntu 22.04 container on the host network,
-    # with the CARLA world connection on. Not yet run: `connect_world: false`,
-    # several drones, `record_dir`, and a netem or netwaggle link.
+    # with the CARLA world connection on. Not yet run against a live simulator:
+    # `start`, `lockstep`, `record_dir`/`replay_dir`, `connect_world: false`,
+    # several drones, and a netem or netwaggle link. Those are unit-tested
+    # against fakes, and record-then-replay runs end to end through the
+    # orchestrator over a fake airsim (tests/e2e/test_carla_air_e2e.py).
     "source.kind": {"carla", "carla_air", "replay", "synthetic", "live", "dataset"},
     "source.sync_mode": {True},  # async (free-running) execution not implemented
     # local runs a role as a host process; docker runs it in a per-node

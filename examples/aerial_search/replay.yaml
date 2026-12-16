@@ -1,0 +1,5 @@
+# Replay many: the recording record.yaml made, with no simulator. Same frames,
+# same poses; change the link or the detector and run again.
+extends: smoke.yaml
+experiment: {name: aerial_replay}
+source: {replay_dir: recordings/aerial_smoke, start: null, limit: null}

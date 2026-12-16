@@ -11,8 +11,9 @@ What this is for:
 
 What it contains:
     - :class:`AerialSearchParams`: ``detector`` (``stub`` for tests and smoke
-      runs, ``yolo`` for a person count), ``jpeg_quality`` (0 sends raw
-      pixels) and ``save_first_frame``.
+      runs, ``yolo`` for a person count), ``detector_on`` (``ground``: send
+      frames; ``drone``: detect on the drone and send only results),
+      ``jpeg_quality`` (0 sends raw pixels) and ``save_first_frame``.
     - :class:`AerialServerApp`: decodes a frame, runs the detector, replies.
     - :class:`AerialClientApp`: encodes and sends frames, logs replies with pose.
     - :class:`AerialSearchApp`: the plugin (``--app-module examples.aerial_search.app``).
@@ -73,6 +74,11 @@ class AerialSearchParams(BaseModel):
     model_config = ConfigDict(extra="forbid")
     plugin: Literal["aerial_search"] = "aerial_search"
     detector: Literal["stub", "yolo"] = "stub"
+    # Where the detector runs. ground: the drone sends the frame and the server
+    # detects. drone: the drone detects and sends only the result, so the link
+    # carries a few hundred bytes instead of a frame; the server records it.
+    # This is the onboard-small-model vs remote-big-model axis, as one switch.
+    detector_on: Literal["ground", "drone"] = "ground"
     # JPEG quality of the frame on the wire; 0 sends the raw RGB array.
     jpeg_quality: int = 85
     # Write the first frame the client sends next to its CSV, to check by eye
@@ -123,6 +129,20 @@ class _YoloPersonDetector:
         return {"persons": len(boxes), "boxes": boxes}
 
 
+def build_detector(config, params, search_dirs, log):
+    """The detector ``params.detector`` names, on this node's device."""
+    if params.detector == "stub":
+        log("aerial_search: stub detector")
+        return _StubDetector()
+    device = torch_device_for(config)
+    registry = ModelRegistry.from_config(config.models, device_for_models(config))
+    res = registry.resolve(config.models.model, search_dirs)
+    if res.path is None:
+        raise RuntimeError("model artifact not found: {}".format(res.artifact))
+    log("aerial_search: yolo {} on {}".format(res.path, device))
+    return _YoloPersonDetector(res.path, device, params.conf_threshold)
+
+
 class AerialServerApp(RefServerApp):
     """Decodes each frame, runs the detector, replies to every frame."""
 
@@ -134,23 +154,25 @@ class AerialServerApp(RefServerApp):
         self._model = None
 
     def setup(self, ctx=None) -> None:
-        if self.params.detector == "stub":
-            self._model = _StubDetector()
-            self._log("[server] aerial_search: stub detector")
+        if self.params.detector_on == "drone":
+            self._log("[server] aerial_search: detector runs on the drone; recording results")
             return
-        device = torch_device_for(self.cfg)
-        registry = ModelRegistry.from_config(self.cfg.models, device_for_models(self.cfg))
-        res = registry.resolve(self.cfg.models.model, self.search_dirs)
-        if res.path is None:
-            raise RuntimeError("model artifact not found: {}".format(res.artifact))
-        self._model = _YoloPersonDetector(res.path, device, self.params.conf_threshold)
-        self._log("[server] aerial_search: yolo {} on {}".format(res.path, device))
+        self._model = build_detector(
+            self.cfg, self.params, self.search_dirs, lambda m: self._log("[server] " + m)
+        )
+
+    def warmup(self) -> None:
+        if self._model is not None:
+            super().warmup()
 
     def handle(self, payload: bytes, ctx=None) -> Optional[bytes]:
         msg = wire_decode(payload)
         t0 = time.time()
-        image = decode_jpeg(msg["jpeg"]) if "jpeg" in msg else msg["image"]
-        result = self._model.predict(image)
+        if "result" in msg:  # detected on the drone; nothing to run here
+            result = msg["result"]
+        else:
+            image = decode_jpeg(msg["jpeg"]) if "jpeg" in msg else msg["image"]
+            result = self._model.predict(image)
         return wire_encode(
             {
                 "frame_id": msg["frame_id"],
@@ -168,6 +190,21 @@ class AerialClientApp(RefClientApp):
         self.params = AerialSearchParams.model_validate(config.app.params)
         self._frame_info = {}  # frame_id -> pose, grab time and payload size
         self._saved_first = False
+        self._detector = None
+        self._search_dirs = []
+
+    def setup(self, ctx) -> None:
+        super().setup(ctx)
+        if self.params.detector_on == "drone":
+            # The client role takes no --model-dir, so use the rest of the
+            # server's search path: $CADET_MODEL_DIR, then the working directory.
+            dirs = [d for d in os.environ.get("CADET_MODEL_DIR", "").split(os.pathsep) if d]
+            self._detector = build_detector(
+                self.cfg,
+                self.params,
+                dirs + [os.getcwd()],
+                lambda m: self._log("[client] " + m),
+            )
 
     def process_frame(self, frame, ctx) -> bytes:
         fid = self._fid
@@ -175,7 +212,12 @@ class AerialClientApp(RefClientApp):
         self._cur_fid = fid
         meta = frame.meta or {}
         msg = {"frame_id": fid}
-        if self.params.jpeg_quality > 0:
+        detect_s = None
+        if self._detector is not None:
+            t0 = time.time()
+            msg["result"] = self._detector.predict(frame.image)
+            detect_s = time.time() - t0
+        elif self.params.jpeg_quality > 0:
             jpeg = encode_jpeg(frame.image, self.params.jpeg_quality)
             msg["jpeg"] = jpeg
             if self.params.save_first_frame and not self._saved_first:
@@ -190,11 +232,19 @@ class AerialClientApp(RefClientApp):
         info = {k: meta.get(k) for k in POSE_FIELDS}
         info["grab_s"] = meta.get("grab_s")
         info["payload_bytes"] = len(payload)
+        info["drone_detect_s"] = detect_s
         self._frame_info[fid] = info
         return payload
 
     def finish(self, ctx) -> None:
-        fields = ["frame_id", "latency_s", "server_processing_time", "payload_bytes", "grab_s"]
+        fields = [
+            "frame_id",
+            "latency_s",
+            "server_processing_time",
+            "drone_detect_s",
+            "payload_bytes",
+            "grab_s",
+        ]
         fields += list(POSE_FIELDS) + ["result"]
         with open(self.csv_path, "w", newline="") as fh:
             w = csv.DictWriter(fh, fieldnames=fields)

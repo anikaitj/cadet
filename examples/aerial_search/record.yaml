@@ -1,0 +1,6 @@
+# Render once: the smoke run with every frame saved, losslessly, with its pose.
+# lockstep pauses the simulator and advances it 1/fps per frame, so the
+# recording does not depend on how fast the client or the link was.
+extends: smoke.yaml
+experiment: {name: aerial_record}
+source: {record_dir: recordings/aerial_smoke, lockstep: true}
