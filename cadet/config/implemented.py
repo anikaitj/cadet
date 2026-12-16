@@ -61,7 +61,19 @@ IMPLEMENTED = {
     # built-in generated sample set needs no file and no download, which is what
     # the dataset-VLM example's stub config and unit tests run on; a manifest
     # path reads public data the example fetches without committing it.
-    "source.kind": {"carla", "replay", "synthetic", "live", "dataset"},
+    #
+    # `carla_air` reads a drone camera from a running CARLA-Air simulator
+    # (CARLA 0.9.16 with AirSim 1.8.1) over AirSim (cadet.sources.carla_air).
+    # Verified by examples/aerial_search/smoke.yaml against a live simulator on
+    # map Town10HD: 20 frames of 1280x960 from camera "0" at 2 fps, JPEG on the
+    # wire, over a constant 50 ms `delay` link each way, every frame answered,
+    # p50 round trip 116.6 ms (p99 219.1 ms, the first frame), status `ok`.
+    # Each row carried the drone pose and the camera pose stamped on the image,
+    # and the two agreed to within a metre. The client ran the CARLA-Air conda
+    # env (Python 3.10) inside an Ubuntu 22.04 container on the host network,
+    # with the CARLA world connection on. Not yet run: `connect_world: false`,
+    # several drones, `record_dir`, and a netem or netwaggle link.
+    "source.kind": {"carla", "carla_air", "replay", "synthetic", "live", "dataset"},
     "source.sync_mode": {True},  # async (free-running) execution not implemented
     # local runs a role as a host process; docker runs it in a per-node
     # container on a per-run network, verified by the lifecycle matrix (both
@@ -303,19 +315,11 @@ IMPLEMENTED = {
 #   * routes.realise relay is NOT here: a relayed hop needs a forwarding stage
 #     on the waypoint, which does not exist yet, so it is planned and stays
 #     refused however loudly a config asks. `compose` is implemented above.
-# Implemented and unit-tested, not yet verified by a recorded run, so refused
-# unless `experiment.allow_experimental` (or `--allow-experimental`) opts in.
-EXPERIMENTAL = {
-    # `carla_air` reads a drone camera from a running CARLA-Air simulator over
-    # AirSim (cadet.sources.carla_air). What it is built on has run: a hand-
-    # written app plugin that made the same simGetImages call over a `synthetic`
-    # ticker sent 20 drone frames (1280x960) across a 50 ms `delay` link and got
-    # all 20 replies back. This source has only run against fakes of the airsim
-    # and carla modules (tests/unit/test_carla_air_source.py). It moves to
-    # IMPLEMENTED with the first recorded run of
-    # examples/aerial_search/smoke.yaml against a live simulator.
-    "source.kind": {"carla_air"},
-}
+# Nothing is experimental in this build: every option the schema names is either
+# implemented with the run that verified it recorded above, or planned and
+# refused. The map stays, because the tier is a real one and the next unverified
+# option belongs in it.
+EXPERIMENTAL = {}
 
 
 def tier(path: str, value) -> str:

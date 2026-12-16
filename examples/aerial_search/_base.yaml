@@ -15,9 +15,6 @@ experiment:
   seed: 0
   max_active_s: 120.0
   require_output: true
-  # source.kind carla_air is in the experimental tier until a recorded run
-  # verifies it (see cadet/config/implemented.py).
-  allow_experimental: true
 
 source:
   kind: carla_air

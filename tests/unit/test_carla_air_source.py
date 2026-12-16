@@ -5,8 +5,8 @@ are replaced in ``sys.modules`` by small fakes that record what was asked of
 them. What these tests prove is the source's own logic: the config it reads,
 the calls it makes, how it decodes AirSim's image buffer, its frame cap and
 pacing, and that it never moves the drone unless asked. What they cannot prove
-is that a live CARLA-Air answers the same way, which is why ``carla_air`` sits
-in the experimental tier.
+is that a live CARLA-Air answers the same way; the run that showed that is
+recorded in cadet/config/implemented.py.
 """
 
 import math
@@ -144,7 +144,7 @@ def _config(**source):
     src = {"kind": "carla_air", "fps": 0.0, "limit": 3}
     src.update(source)
     raw = {
-        "experiment": {"name": "t", "app": "reference", "allow_experimental": True},
+        "experiment": {"name": "t", "app": "reference"},
         "source": src,
         "nodes": [
             {"name": "c", "host": "localhost", "role": "client"},
@@ -171,12 +171,10 @@ def test_unknown_field_is_refused(tmp_path):
         _load(tmp_path, _config(carla_air={"airsimport": 1}))
 
 
-def test_kind_is_experimental_not_implemented(tmp_path):
+def test_kind_is_implemented(tmp_path):
     cfg = _load(tmp_path, _config())
-    assert tier("source.kind", "carla_air") == "experimental"
-    refused = unimplemented_features(cfg, allow_experimental=False)
-    assert any("carla_air" in r and "experimental" in r for r in refused)
-    assert unimplemented_features(cfg, allow_experimental=True) == []
+    assert tier("source.kind", "carla_air") == "implemented"
+    assert unimplemented_features(cfg) == []
 
 
 def test_frames_carry_rgb_and_pose_and_stop_at_limit(tmp_path, drones):
@@ -328,7 +326,7 @@ def test_aerial_app_round_trip_logs_pose(tmp_path, drones):
         tmp_path,
         dict(
             _config(),
-            experiment={"name": "t", "app": "aerial_search", "allow_experimental": True},
+            experiment={"name": "t", "app": "aerial_search"},
             app={"plugin": "aerial_search", "params": {"detector": "stub"}},
         ),
     )

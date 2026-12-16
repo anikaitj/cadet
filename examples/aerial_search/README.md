@@ -24,9 +24,6 @@ measured the same way. The source never moves the drone.
 | [`smoke.yaml`](smoke.yaml) | `carla_air`, 20 frames at 2 fps | stub | Needs a running CARLA-Air. 50 ms constant delay each way. |
 | [`quick.yaml`](quick.yaml) | `synthetic`, 8 frames | stub | No simulator. Used by tests and CI. |
 
-`carla_air` is in the experimental tier, so the base config sets
-`experiment.allow_experimental: true`.
-
 ## Run
 
 Start CARLA-Air with its own script first; CADET attaches to it.

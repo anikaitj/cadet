@@ -1,8 +1,7 @@
 # Valid carla_air snippet: every source field, at its default unless noted.
-# carla_air is experimental, so the config opts in.
 extends: ../../configs/base.yaml
 
-experiment: {name: snippet_carla_air, app: aerial_search, repetitions: 1, allow_experimental: true}
+experiment: {name: snippet_carla_air, app: aerial_search, repetitions: 1}
 source:
   kind: carla_air
   carla_air:

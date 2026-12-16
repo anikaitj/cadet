@@ -61,7 +61,7 @@ separates data capture from inference by a network hop.
 - Synthetic in-memory source — no simulator, no GPU, runs in seconds
 - Live sensor: camera device index or network stream URL (RTSP, HTTP)
 - Dataset: VQAv2/COCO images and questions, scored against ground truth
-- CARLA-Air drone camera over AirSim, with the drone pose per frame (experimental)
+- CARLA-Air drone camera over AirSim, with the drone pose per frame
 - :doc:`tutorials/01-first-experiment` · :doc:`howto/replay-source` · :doc:`howto/synthetic-source` · :doc:`howto/live-source` · :doc:`howto/carla-air-source`
 
 **Processing Core** — swap perception without touching orchestration

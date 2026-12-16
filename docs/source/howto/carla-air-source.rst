@@ -7,14 +7,6 @@ AirSim's drone API on port 41451. The ``carla_air`` source attaches to a
 simulator that is already running and pulls frames from one of the drone's
 AirSim cameras, each carrying the drone's pose at capture.
 
-.. note::
-
-   ``source.kind: carla_air`` is in the **experimental** tier: it is
-   unit-tested against fakes of the ``airsim`` and ``carla`` libraries and has
-   not yet been verified by a recorded run against a live simulator. Configs
-   that use it set ``experiment.allow_experimental: true`` (or pass
-   ``--allow-experimental``).
-
 Config
 ------
 
