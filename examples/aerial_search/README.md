@@ -15,7 +15,9 @@ and the client into flying the drone in response.
 
 The app is built on the reference example's client and server
 ([`app.py`](app.py), `--app-module examples.aerial_search.app`), so latency is
-measured the same way. The source never moves the drone.
+measured the same way. Before the first frame the source teleports the drone
+to `source.start` (40 m above AirSim's origin) and holds it in a hover, so
+every run starts from the same place; nothing else moves it.
 
 ## Configs
 

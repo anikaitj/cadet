@@ -38,6 +38,7 @@ class _FakeDrone:
         self.calls = [("init", ip, port, timeout_value)]
         self.channels = channels
         self.empty = empty
+        self.speed = 0.0
 
     def confirmConnection(self):
         self.calls.append(("confirmConnection",))
@@ -69,6 +70,13 @@ class _FakeDrone:
     def simSetCameraPose(self, camera_name, pose, vehicle_name=""):
         self.calls.append(("simSetCameraPose", camera_name, pose, vehicle_name))
 
+    def simSetVehiclePose(self, pose, ignore_collision, vehicle_name=""):
+        self.calls.append(("simSetVehiclePose", pose, ignore_collision))
+
+    def getMultirotorState(self, vehicle_name=""):
+        vel = SimpleNamespace(x_val=self.speed, y_val=0.0, z_val=0.0)
+        return SimpleNamespace(kinematics_estimated=SimpleNamespace(linear_velocity=vel))
+
     def simSetCameraFov(self, camera_name, fov, vehicle_name=""):
         self.calls.append(("simSetCameraFov", camera_name, fov, vehicle_name))
 
@@ -91,7 +99,13 @@ class _FakeDrone:
         return _Future(self.calls, "hover")
 
 
-_MOVING_CALLS = {"enableApiControl", "armDisarm", "takeoffAsync", "moveToPositionAsync"}
+_MOVING_CALLS = {
+    "enableApiControl",
+    "armDisarm",
+    "takeoffAsync",
+    "moveToPositionAsync",
+    "simSetVehiclePose",
+}
 
 
 def _fake_airsim(drones, **drone_kw):
@@ -268,6 +282,33 @@ def test_record_dir_saves_frames_and_poses(tmp_path, drones):
     from PIL import Image
 
     assert np.asarray(Image.open(rec / "000000.png"))[0, 0].tolist() == [200, 0, 10]
+
+
+def test_start_pose_teleports_and_hovers_before_the_first_frame(tmp_path, drones):
+    logs = []
+    raw = _config(start={"x": 5.0, "y": -3.0, "z": -40.0, "yaw_deg": 90.0, "settle_s": 0})
+    src = CarlaAirSource(_load(tmp_path, raw), logger=logs.append)
+    src.open()
+    src.next_frame()
+    names = [c[0] for c in drones[0].calls]
+    order = ["enableApiControl", "armDisarm", "simSetVehiclePose", "hoverAsync", "simGetImages"]
+    assert [n for n in names if n in order] == order
+    (call,) = [c for c in drones[0].calls if c[0] == "simSetVehiclePose"]
+    _, (_, pos, q), ignore_collision = call
+    assert pos == ("v", 5.0, -3.0, -40.0)
+    assert q[3] == pytest.approx(math.pi / 2)
+    assert ignore_collision is True
+    assert any("drone reset to" in m for m in logs)
+    assert not any("still moving" in m for m in logs)
+
+
+def test_start_pose_warns_when_the_drone_keeps_moving(tmp_path, drones):
+    logs = []
+    src = CarlaAirSource(_load(tmp_path, _config(start={"settle_s": 0})), logger=logs.append)
+    src.prepare()
+    drones[0].speed = 3.0
+    src.open()
+    assert any("still moving at 3.00" in m for m in logs)
 
 
 def test_zoom_and_world_handle(tmp_path, drones):

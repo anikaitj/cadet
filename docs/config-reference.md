@@ -290,6 +290,7 @@ Input from a drone camera in a running CARLA-Air simulator.
 | `camera` | DroneCamera | (defaults) |  |
 | `fps` | float | `2.0` |  |
 | `limit` | int (optional) | `None` |  |
+| `start` | DroneStart (optional) | `None` |  |
 | `record_dir` | str (optional) | `None` |  |
 | `map` | str (optional) | `None` |  |
 
@@ -320,6 +321,18 @@ Which AirSim camera a CARLA-Air source reads and how it is pointed.
 | `height` | int | `960` |  |
 | `fov` | float | `90.0` |  |
 | `pitch_deg` | float (optional) | `None` |  |
+
+### `DroneStart`
+
+Where a CARLA-Air run puts the drone before its first frame.
+
+| field | type | default | notes |
+|---|---|---|---|
+| `x` | float | `0.0` |  |
+| `y` | float | `0.0` |  |
+| `z` | float | `-30.0` |  |
+| `yaw_deg` | float | `0.0` |  |
+| `settle_s` | float | `2.0` |  |
 
 ### `ReplaySource`
 

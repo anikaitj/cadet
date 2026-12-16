@@ -46,7 +46,8 @@ def test_smoke_config_runs_over_a_fake_airsim(tmp_path, monkeypatch):
     (log,) = [f for f in os.listdir(res.out_dir) if f.endswith("latency_location_log.csv")]
     rows = list(csv.DictReader(open(os.path.join(res.out_dir, log))))
     assert len(rows) == 4
-    assert all(r["z"] == "-30.0" for r in rows)
+    # The config's start pose: teleported to 40 m up before the first frame.
+    assert all(r["z"] == "-40.0" for r in rows)
     # 50 ms each way on a delay link: no round trip can be shorter than 100 ms.
     assert min(float(r["latency_s"]) for r in rows) >= 0.1
     assert os.path.exists(os.path.join(res.out_dir, "first_frame.jpg"))

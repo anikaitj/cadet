@@ -12,7 +12,8 @@ What this is for:
 What it contains:
     - :class:`CarlaAirSource`: prepare/await_scene/open/next_frame/close/metadata,
       plus :meth:`CarlaAirSource.pose`, :meth:`CarlaAirSource.set_camera_pitch`,
-      :meth:`CarlaAirSource.set_camera_fov`, :meth:`CarlaAirSource.take_off`,
+      :meth:`CarlaAirSource.set_camera_fov`, :meth:`CarlaAirSource.reset_to_start`,
+      :meth:`CarlaAirSource.take_off`,
       :meth:`CarlaAirSource.fly_to` and :meth:`CarlaAirSource.hover`, the raw
       ``drone`` client and the CARLA ``world``.
     - :func:`decode_scene`: turns an uncompressed AirSim image response into an
@@ -32,14 +33,17 @@ How it fits into CADET:
     load CARLA's client library. The CARLA 0.9.10 version pins in
     :mod:`cadet.sim.versions` apply to ``kind: carla`` only.
 
-    The source does not move the drone. Nothing here arms it, takes off or
-    flies unless an app calls one of the flight helpers.
+    The source moves the drone in one case only: with ``source.start`` set it
+    takes control, teleports the drone there and holds it in a hover before
+    the first frame (:meth:`CarlaAirSource.reset_to_start`). Otherwise nothing
+    here arms it, takes off or flies unless an app calls a flight helper.
 
 How to configure it:
     ``source.carla_air`` (CARLA and AirSim endpoints, vehicle name, and
     ``vehicles`` to give each client node its own drone),
     ``source.camera`` (AirSim camera name, expected size, optional pitch),
-    ``source.fps`` (pull rate), ``source.limit`` (frame cap) and
+    ``source.start`` (fixed start pose), ``source.fps`` (pull rate),
+    ``source.limit`` (frame cap) and
     ``source.record_dir`` (save frames and poses for replay).
 """
 
@@ -120,6 +124,7 @@ class CarlaAirSource(Source):
         self._fps = float(src.fps or 0.0)
         self._limit = src.limit
         self._expected_map = src.map
+        self._start = src.start
         self._record_dir = src.record_dir
         self._record_fh = None
         self._log = logger or (lambda m: None)
@@ -171,6 +176,8 @@ class CarlaAirSource(Source):
     def open(self) -> None:
         """Connect, point the camera if a pitch is configured, and reset the count."""
         self.prepare()
+        if self._start is not None:
+            self.reset_to_start()
         if self._cam.pitch_deg is not None:
             self.set_camera_pitch(self._cam.pitch_deg)
         self._i = 0
@@ -299,6 +306,38 @@ class CarlaAirSource(Source):
     def set_camera_fov(self, fov_deg: float) -> None:
         """Change the configured camera's field of view (a zoom)."""
         self.drone.simSetCameraFov(self._cam.name, float(fov_deg), vehicle_name=self._vehicle)
+
+    def reset_to_start(self) -> None:
+        """Take control, teleport the drone to ``source.start`` and hold it there.
+
+        A drone left to itself in CARLA-Air has been seen airborne with no
+        controller holding it, drifting at about 10 m/s, so a run that reads
+        wherever the drone happens to be starts somewhere new each time. This
+        puts it at the configured pose, starts a hover so the flight controller
+        holds it, waits ``settle_s`` and logs how fast it is still moving.
+        """
+        import math
+
+        a, st, v = self._airsim, self._start, self._vehicle
+        self.drone.enableApiControl(True, vehicle_name=v)
+        self.drone.armDisarm(True, vehicle_name=v)
+        pose = a.Pose(a.Vector3r(st.x, st.y, st.z), a.to_quaternion(0, 0, math.radians(st.yaw_deg)))
+        self.drone.simSetVehiclePose(pose, True, vehicle_name=v)
+        self.drone.hoverAsync(vehicle_name=v).join()
+        if st.settle_s > 0:
+            time.sleep(st.settle_s)
+        vel = self.drone.getMultirotorState(vehicle_name=v).kinematics_estimated.linear_velocity
+        speed = math.sqrt(vel.x_val**2 + vel.y_val**2 + vel.z_val**2)
+        p = self.pose()
+        self._log(
+            "[carla_air] drone reset to ({:.1f}, {:.1f}, {:.1f}); now at ({:.1f}, {:.1f}, "
+            "{:.1f}), speed {:.2f} m/s".format(st.x, st.y, st.z, p["x"], p["y"], p["z"], speed)
+        )
+        if speed > 0.5:
+            self._log(
+                "[carla_air] WARNING: the drone is still moving at {:.2f} m/s after "
+                "{:.1f}s of hover".format(speed, st.settle_s)
+            )
 
     def take_off(self) -> None:
         """Take API control, arm and take off. Blocks until AirSim reports done."""

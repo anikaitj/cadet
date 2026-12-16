@@ -1,6 +1,7 @@
 # Smoke test against a live CARLA-Air: 20 frames from the drone camera at 2 fps
 # over a constant 50 ms link each way, a stub detector, one reply per frame.
-# Never moves the drone. Writes first_frame.jpg next to the CSV.
+# Puts the drone at the base config's start pose and holds it there; flies
+# nothing else. Writes first_frame.jpg next to the CSV.
 extends: _base.yaml
 experiment: {name: aerial_smoke}
 

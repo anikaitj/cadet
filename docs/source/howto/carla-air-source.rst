@@ -20,7 +20,12 @@ Config
   stamped on the image itself, so the pose that matches the pixels on a moving
   drone), ``capture_time``, ``grab_s`` (how long the ``simGetImages`` call
   took) and ``sim_time_ns``.
-- The source never moves the drone. An app flies it from ``translate_action``
+- With ``start`` set, the source takes API control, teleports the drone to
+  that NED pose, starts a hover and waits ``settle_s`` before the first frame,
+  then logs the drone's speed and warns if it is still above 0.5 m/s. Use it:
+  a CARLA-Air drone left alone has been seen airborne with no controller,
+  drifting at about 10 m/s, kilometres from where it started. Without
+  ``start`` the source never moves the drone. An app flies it from ``translate_action``
   through ``ctx.source``: ``take_off()``, ``fly_to(x, y, z, speed, wait=False)``,
   ``hover()``, ``set_camera_pitch(deg)``, ``set_camera_fov(deg)`` (zoom),
   ``pose()``, or the raw AirSim client as ``ctx.source.drone``. The CARLA world

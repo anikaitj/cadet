@@ -18,6 +18,8 @@ source:
     height: 960
     fov: 90.0
     pitch_deg: null          # set to point the camera; null leaves it alone
+  start:                     # teleport + hover before the first frame (not a default; null leaves the drone)
+    {x: 0.0, y: 0.0, z: -40.0, yaw_deg: 0.0, settle_s: 2.0}
   fps: 2.0                   # pull rate; 0 = as fast as AirSim answers
   limit: 20                  # frames per run (not a default; null = until the run stops)
   record_dir: null           # save frames + poses here to replay later

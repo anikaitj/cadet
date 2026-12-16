@@ -365,12 +365,30 @@ class DroneCamera(_Strict):
     pitch_deg: Optional[float] = None
 
 
+class DroneStart(_Strict):
+    """Where a CARLA-Air run puts the drone before its first frame.
+
+    AirSim NED metres (``z`` negative is up) and a yaw in degrees. With this
+    set, the source takes API control, teleports the drone here, holds it in a
+    hover and waits ``settle_s`` before the first frame, so every run starts
+    from the same place whatever the simulator was doing. Without it the drone
+    is left wherever it is.
+    """
+
+    x: float = 0.0
+    y: float = 0.0
+    z: float = -30.0
+    yaw_deg: float = 0.0
+    settle_s: float = 2.0
+
+
 class CarlaAirSource(_Strict):
     """Input from a drone camera in a running CARLA-Air simulator.
 
     Frames are pulled from AirSim with ``simGetImages`` at ``fps`` and carry
-    the drone's pose in their metadata. The source never moves the drone; an
-    app flies it through the handle the source exposes.
+    the drone's pose in their metadata. The source moves the drone only to put
+    it at ``start`` (when set); beyond that an app flies it through the handle
+    the source exposes.
     """
 
     kind: Literal["carla_air"] = "carla_air"
@@ -378,6 +396,9 @@ class CarlaAirSource(_Strict):
     camera: DroneCamera = Field(default_factory=DroneCamera)
     fps: float = 2.0  # pull rate; 0 = as fast as AirSim answers
     limit: Optional[int] = None  # cap on frames emitted (None = until the run stops)
+    # Teleport-and-hover before the first frame (see DroneStart). None leaves
+    # the drone where the simulator has it.
+    start: Optional[DroneStart] = None
     # Directory to save every frame to (NNNNNN.png) with its metadata, one JSON
     # line per frame in frames.jsonl, so a flight rendered once can be replayed
     # (the folder is a valid `replay` source). None records nothing.

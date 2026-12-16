@@ -22,6 +22,10 @@ source:
   # Size and fov are what CARLA-Air's settings.json gives camera "0"; checked,
   # not set. pitch_deg is left unset so the camera stays where the sim put it.
   camera: {name: "0", width: 1280, height: 960, fov: 90.0}
+  # Every run starts here: 40 m above AirSim's origin, hovering. Without it
+  # the drone is wherever the simulator left it, which has been kilometres away
+  # and still drifting.
+  start: {x: 0.0, y: 0.0, z: -40.0, yaw_deg: 0.0, settle_s: 2.0}
   fps: 2.0
   limit: 20
 

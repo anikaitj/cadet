@@ -194,6 +194,10 @@ See :doc:`howto/carla-air-source`.
      - DroneCamera
      - (defaults)
      - AirSim camera ``name`` (``0``), expected ``width``/``height``/``fov``, optional ``pitch_deg``
+   * - ``start``
+     - DroneStart (optional)
+     - ``None``
+     - teleport to ``x``/``y``/``z`` (NED m), ``yaw_deg``, hover, wait ``settle_s``
    * - ``fps``
      - float
      - ``2.0``
