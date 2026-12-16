@@ -1,10 +1,11 @@
 """CADET input sources.
 
 Concrete :class:`cadet.core.source.Source` backends and a factory that picks one
-by ``config.source.kind``: ``carla`` (:mod:`cadet.sources.carla`), ``replay``
+by ``config.source.kind``: ``carla`` (:mod:`cadet.sources.carla`), ``carla_air``
+(:mod:`cadet.sources.carla_air`, a drone camera in CARLA-Air), ``replay``
 (:mod:`cadet.sources.replay`), ``synthetic`` (:mod:`cadet.sources.synthetic`),
 ``live`` (:mod:`cadet.sources.live`, the replay path with a capture reader),
-``dataset`` (:mod:`cadet.sources.dataset`). ``carla`` is imported lazily so the
+``dataset`` (:mod:`cadet.sources.dataset`). ``carla`` and ``carla_air`` are imported lazily so the
 framework works without CARLA installed.
 """
 
@@ -18,6 +19,10 @@ def build_source(config, logger=None) -> Source:
         from cadet.sources.carla import CarlaSource
 
         return CarlaSource(config, logger=logger)
+    if kind == "carla_air":
+        from cadet.sources.carla_air import CarlaAirSource
+
+        return CarlaAirSource(config, logger=logger)
     if kind == "replay":
         from cadet.sources.replay import ReplaySource
 

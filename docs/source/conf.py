@@ -172,6 +172,7 @@ _SNIPPET_APP_MODULES = (
     "examples.v2v.app",
     "examples.v2i.app",
     "examples.dataset_vlm.app",
+    "examples.aerial_search.app",
 )
 
 

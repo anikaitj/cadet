@@ -171,6 +171,42 @@ Identity and repetition policy for a run family.
 Source types
 ~~~~~~~~~~~~
 
+``CarlaAirSource``: Input from a drone camera in a running CARLA-Air simulator.
+See :doc:`howto/carla-air-source`.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 20 15 35
+
+   * - field
+     - type
+     - default
+     - notes
+   * - ``kind``
+     - ``'carla_air'``
+     - ``carla_air``
+     - experimental tier
+   * - ``carla_air``
+     - CarlaAirSettings
+     - (defaults)
+     - CARLA world (``host``/``port``/``timeout``/``connect_world``) and AirSim (``airsim_host``, ``airsim_port`` 41451, ``airsim_timeout``, ``vehicle_name``) endpoints
+   * - ``camera``
+     - DroneCamera
+     - (defaults)
+     - AirSim camera ``name`` (``0``), expected ``width``/``height``/``fov``, optional ``pitch_deg``
+   * - ``fps``
+     - float
+     - ``2.0``
+     - pull rate; 0 = as fast as AirSim answers
+   * - ``limit``
+     - int (optional)
+     - ``None``
+     - frames per run
+   * - ``map``
+     - str (optional)
+     - ``None``
+     - refused if the running map differs
+
 ``CarlaSource``: Input from a running CARLA simulator (the only live backend today).
 
 .. list-table::

@@ -1,0 +1,40 @@
+# Shared base for the aerial search example: one drone client streaming its
+# camera to one detection server. The configs in this directory extend this and
+# override what they change.
+#
+# The source attaches to a CARLA-Air simulator that is already running (start
+# it with CARLA-Air's own script first); nothing here launches it. Both
+# endpoints default to this machine. Pass others with
+#   --set source.carla_air.host=<HOST_IP> --set source.carla_air.airsim_host=<HOST_IP>
+extends: ../../configs/base.yaml
+
+experiment:
+  name: aerial_search
+  app: aerial_search
+  repetitions: 1
+  seed: 0
+  max_active_s: 120.0
+  require_output: true
+  # source.kind carla_air is in the experimental tier until a recorded run
+  # verifies it (see cadet/config/implemented.py).
+  allow_experimental: true
+
+source:
+  kind: carla_air
+  carla_air: {host: 127.0.0.1, port: 2000, airsim_host: 127.0.0.1, airsim_port: 41451}
+  # Size and fov are what CARLA-Air's settings.json gives camera "0"; checked,
+  # not set. pitch_deg is left unset so the camera stays where the sim put it.
+  camera: {name: "0", width: 1280, height: 960, fov: 90.0}
+  fps: 2.0
+  limit: 20
+
+models: {warmup: false}
+
+nodes:
+  - {name: drone, host: localhost, role: client, device: cpu}
+  - {name: ground, host: 127.0.0.1, port: 15210, role: server, device: cpu}
+
+channels:
+  - {name: frames, from: drone, to: ground}
+
+app: {plugin: aerial_search, params: {detector: stub, jpeg_quality: 85}}

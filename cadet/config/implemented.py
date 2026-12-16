@@ -303,11 +303,19 @@ IMPLEMENTED = {
 #   * routes.realise relay is NOT here: a relayed hop needs a forwarding stage
 #     on the waypoint, which does not exist yet, so it is planned and stays
 #     refused however loudly a config asks. `compose` is implemented above.
-# Nothing is experimental in this build: every option the schema names is either
-# implemented with the run that verified it recorded above, or planned and
-# refused. The map stays, because the tier is a real one and the next unverified
-# option belongs in it.
-EXPERIMENTAL = {}
+# Implemented and unit-tested, not yet verified by a recorded run, so refused
+# unless `experiment.allow_experimental` (or `--allow-experimental`) opts in.
+EXPERIMENTAL = {
+    # `carla_air` reads a drone camera from a running CARLA-Air simulator over
+    # AirSim (cadet.sources.carla_air). What it is built on has run: a hand-
+    # written app plugin that made the same simGetImages call over a `synthetic`
+    # ticker sent 20 drone frames (1280x960) across a 50 ms `delay` link and got
+    # all 20 replies back. This source has only run against fakes of the airsim
+    # and carla modules (tests/unit/test_carla_air_source.py). It moves to
+    # IMPLEMENTED with the first recorded run of
+    # examples/aerial_search/smoke.yaml against a live simulator.
+    "source.kind": {"carla_air"},
+}
 
 
 def tier(path: str, value) -> str:

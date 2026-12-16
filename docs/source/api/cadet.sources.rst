@@ -15,3 +15,8 @@ cadet.sources
    :members:
    :undoc-members:
    :show-inheritance:
+
+.. automodule:: cadet.sources.carla_air
+   :members:
+   :undoc-members:
+   :show-inheritance:

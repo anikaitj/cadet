@@ -269,6 +269,14 @@ def _ask_for(path, value):
             "examples.distributed_sensing.app",
             [],
         )
+    if path == "source.kind" and value == "carla_air":
+        # The example's own config, which already opts in; the test's
+        # `--set experiment.allow_experimental=true` restates that.
+        return (
+            os.path.join(REPO, "examples", "aerial_search", "smoke.yaml"),
+            "examples.aerial_search.app",
+            [],
+        )
     return None
 
 

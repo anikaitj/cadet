@@ -319,6 +319,67 @@ class CarlaSource(_Strict):
     weather: Optional[WeatherName] = None
 
 
+class CarlaAirSettings(_Strict):
+    """How a run reaches a running CARLA-Air simulator.
+
+    CARLA-Air is one Unreal process serving two APIs: CARLA's world API (the
+    map, ground actors, weather) on ``port`` and AirSim's multirotor API (the
+    drone, its cameras and its flight) on ``airsim_port``. Frames come from
+    AirSim; the CARLA connection is optional and only reads the world.
+
+    No launch settings: the simulator is started outside CADET (CARLA-Air ships
+    its own start script), so this is always an attach.
+    """
+
+    host: str = "127.0.0.1"
+    port: int = 2000
+    timeout: int = 10
+    # False skips the CARLA world connection entirely, for an AirSim-only
+    # client or one whose interpreter cannot load the CARLA client library.
+    connect_world: bool = True
+    airsim_host: str = "127.0.0.1"
+    airsim_port: int = 41451
+    # Seconds the AirSim RPC client waits on a call before giving up.
+    airsim_timeout: float = 60.0
+    vehicle_name: str = ""  # AirSim's default vehicle is the empty name
+
+
+class DroneCamera(_Strict):
+    """Which AirSim camera a CARLA-Air source reads and how it is pointed.
+
+    ``width``/``height``/``fov`` are what the simulator's settings.json gives
+    the camera; CADET does not change them, it checks them against the first
+    frame and warns on a mismatch. ``pitch_deg`` is applied with
+    ``simSetCameraPose`` when set and left alone when None. In CARLA-Air the
+    sign is the reverse of what AirSim's docs suggest: -90 has been observed to
+    point at the sky, so check the first frame before trusting a value.
+    """
+
+    name: str = "0"
+    width: int = 1280
+    height: int = 960
+    fov: float = 90.0
+    pitch_deg: Optional[float] = None
+
+
+class CarlaAirSource(_Strict):
+    """Input from a drone camera in a running CARLA-Air simulator.
+
+    Frames are pulled from AirSim with ``simGetImages`` at ``fps`` and carry
+    the drone's pose in their metadata. The source never moves the drone; an
+    app flies it through the handle the source exposes.
+    """
+
+    kind: Literal["carla_air"] = "carla_air"
+    carla_air: CarlaAirSettings = Field(default_factory=CarlaAirSettings)
+    camera: DroneCamera = Field(default_factory=DroneCamera)
+    fps: float = 2.0  # pull rate; 0 = as fast as AirSim answers
+    limit: Optional[int] = None  # cap on frames emitted (None = until the run stops)
+    # Expected map name (e.g. "Town10HD"); checked against the CARLA world when
+    # connect_world is on, and refused on a mismatch. None skips the check.
+    map: Optional[str] = None
+
+
 class ReplaySource(_Strict):
     """Deterministic replay from a folder of images or a video file."""
 
@@ -402,7 +463,9 @@ class DatasetSource(_Strict):
 
 
 Source = Annotated[
-    Union[CarlaSource, ReplaySource, SyntheticSource, LiveSource, DatasetSource],
+    Union[
+        CarlaSource, CarlaAirSource, ReplaySource, SyntheticSource, LiveSource, DatasetSource
+    ],
     Field(discriminator="kind"),
 ]
 

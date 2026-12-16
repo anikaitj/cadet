@@ -1,0 +1,5 @@
+# The same app over generated frames: no simulator, no GPU, no AirSim. This is
+# what the unit tests and CI run; the pose columns in its CSV are empty.
+extends: smoke.yaml
+experiment: {name: aerial_quick, allow_experimental: false}
+source: {kind: synthetic, count: 8, width: 160, height: 120, fps: 0.0}

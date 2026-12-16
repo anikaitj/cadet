@@ -1,0 +1,15 @@
+# Smoke test against a live CARLA-Air: 20 frames from the drone camera at 2 fps
+# over a constant 50 ms link each way, a stub detector, one reply per frame.
+# Never moves the drone. Writes first_frame.jpg next to the CSV.
+extends: _base.yaml
+experiment: {name: aerial_smoke}
+
+links:
+  - name: drone_link
+    from: drone
+    to: ground
+    direction: both
+    network:
+      mode: delay
+      distribution: {kind: constant, value_ms: 50.0}
+      loss: 0.0

@@ -1,0 +1,27 @@
+# Valid carla_air snippet: every source field, at its default unless noted.
+# carla_air is experimental, so the config opts in.
+extends: ../../configs/base.yaml
+
+experiment: {name: snippet_carla_air, app: aerial_search, repetitions: 1, allow_experimental: true}
+source:
+  kind: carla_air
+  carla_air:
+    host: 127.0.0.1          # CARLA world API
+    port: 2000
+    connect_world: true      # false: AirSim only, no CARLA client library
+    airsim_host: 127.0.0.1   # AirSim RPC
+    airsim_port: 41451
+    vehicle_name: ""         # AirSim's default drone
+  camera:
+    name: "0"
+    width: 1280              # what settings.json gives the camera; checked, not set
+    height: 960
+    fov: 90.0
+    pitch_deg: null          # set to point the camera; null leaves it alone
+  fps: 2.0                   # pull rate; 0 = as fast as AirSim answers
+  limit: 20                  # frames per run (not a default; null = until the run stops)
+  map: Town10HD              # refused if the running map differs (not a default; null skips)
+nodes:
+  - {name: drone, host: localhost, role: client, device: cpu}
+  - {name: ground, host: 127.0.0.1, port: 15211, role: server, device: cpu}
+app: {plugin: aerial_search, params: {detector: stub}}
