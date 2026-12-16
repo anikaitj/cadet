@@ -12,8 +12,9 @@ What this is for:
 What it contains:
     - :class:`CarlaAirSource`: prepare/await_scene/open/next_frame/close/metadata,
       plus :meth:`CarlaAirSource.pose`, :meth:`CarlaAirSource.set_camera_pitch`,
-      :meth:`CarlaAirSource.take_off`, :meth:`CarlaAirSource.fly_to` and
-      :meth:`CarlaAirSource.hover`, and the raw ``drone`` client.
+      :meth:`CarlaAirSource.set_camera_fov`, :meth:`CarlaAirSource.take_off`,
+      :meth:`CarlaAirSource.fly_to` and :meth:`CarlaAirSource.hover`, the raw
+      ``drone`` client and the CARLA ``world``.
     - :func:`decode_scene`: turns an uncompressed AirSim image response into an
       RGB array.
 
@@ -35,9 +36,11 @@ How it fits into CADET:
     flies unless an app calls one of the flight helpers.
 
 How to configure it:
-    ``source.carla_air`` (CARLA and AirSim endpoints, vehicle name),
+    ``source.carla_air`` (CARLA and AirSim endpoints, vehicle name, and
+    ``vehicles`` to give each client node its own drone),
     ``source.camera`` (AirSim camera name, expected size, optional pitch),
-    ``source.fps`` (pull rate) and ``source.limit`` (frame cap).
+    ``source.fps`` (pull rate), ``source.limit`` (frame cap) and
+    ``source.record_dir`` (save frames and poses for replay).
 """
 
 import time
@@ -73,10 +76,36 @@ def decode_scene(response):
     return np.ascontiguousarray(bgr[:, :, ::-1])
 
 
+def _camera_pose(response) -> Dict[str, Any]:
+    """The camera's pose as AirSim stamped it on the image itself.
+
+    This is the pose the frame was rendered from, taken in the same call as the
+    pixels. The vehicle pose in the same metadata is a second call made just
+    after, so on a moving drone the two can differ; when they do, this one is
+    the one that matches the image. Empty if the response carries no pose.
+    """
+    import math
+
+    pos = getattr(response, "camera_position", None)
+    q = getattr(response, "camera_orientation", None)
+    if pos is None or q is None:
+        return {}
+    import airsim
+
+    pitch, roll, yaw = airsim.to_eularian_angles(q)
+    return {
+        "cam_x": float(pos.x_val),
+        "cam_y": float(pos.y_val),
+        "cam_z": float(pos.z_val),
+        "cam_pitch_deg": math.degrees(pitch),
+        "cam_yaw_deg": math.degrees(yaw),
+    }
+
+
 class CarlaAirSource(Source):
     """Frame source backed by a drone camera in a running CARLA-Air simulator."""
 
-    def __init__(self, config, logger=None):
+    def __init__(self, config, logger=None, node_name=None):
         src = config.source
         s = src.carla_air
         self._host = s.host
@@ -86,11 +115,13 @@ class CarlaAirSource(Source):
         self._airsim_host = s.airsim_host
         self._airsim_port = s.airsim_port
         self._airsim_timeout = s.airsim_timeout
-        self._vehicle = s.vehicle_name
+        self._vehicle = s.vehicles.get(node_name, s.vehicle_name) if node_name else s.vehicle_name
         self._cam = src.camera
         self._fps = float(src.fps or 0.0)
         self._limit = src.limit
         self._expected_map = src.map
+        self._record_dir = src.record_dir
+        self._record_fh = None
         self._log = logger or (lambda m: None)
 
         self._carla_client = None
@@ -166,8 +197,26 @@ class CarlaAirSource(Source):
             "sim_time_ns": int(getattr(responses[0], "time_stamp", 0) or 0),
         }
         meta.update(self.pose())
+        meta.update(_camera_pose(responses[0]))
+        if self._record_dir:
+            self._record(image, meta)
         self._i += 1
         return Frame(image=image, meta=meta)
+
+    def _record(self, image, meta) -> None:
+        """Save the frame losslessly and append its metadata (see ``record_dir``)."""
+        import json
+        import os
+
+        from PIL import Image
+
+        if self._record_fh is None:
+            os.makedirs(self._record_dir, exist_ok=True)
+            self._record_fh = open(os.path.join(self._record_dir, "frames.jsonl"), "a")
+        name = "{:06d}.png".format(self._i)
+        Image.fromarray(image).save(os.path.join(self._record_dir, name))
+        self._record_fh.write(json.dumps(dict(meta, file=name)) + "\n")
+        self._record_fh.flush()
 
     def exhausted(self) -> bool:
         """Only once ``limit`` frames are out; a simulator does not run dry."""
@@ -176,6 +225,9 @@ class CarlaAirSource(Source):
     def close(self) -> None:
         # Nothing is spawned, so nothing is destroyed. The drone is left where
         # the app put it; landing it is the app's call.
+        if self._record_fh is not None:
+            self._record_fh.close()
+            self._record_fh = None
         self.drone = None
         self._world = None
         self._carla_client = None
@@ -233,6 +285,20 @@ class CarlaAirSource(Source):
         pose = a.Pose(a.Vector3r(0, 0, 0), a.to_quaternion(math.radians(pitch_deg), 0, 0))
         self.drone.simSetCameraPose(self._cam.name, pose, vehicle_name=self._vehicle)
         self._log("[carla_air] camera {} pitch set to {}".format(self._cam.name, pitch_deg))
+
+    @property
+    def world(self):
+        """The CARLA world (read it for ground truth, spawn walkers), or None.
+
+        None when ``connect_world`` is off. CARLA's world coordinates are not
+        AirSim's NED frame: positions from the two APIs must be converted
+        before they are compared.
+        """
+        return self._world
+
+    def set_camera_fov(self, fov_deg: float) -> None:
+        """Change the configured camera's field of view (a zoom)."""
+        self.drone.simSetCameraFov(self._cam.name, float(fov_deg), vehicle_name=self._vehicle)
 
     def take_off(self) -> None:
         """Take API control, arm and take off. Blocks until AirSim reports done."""

@@ -48,8 +48,21 @@ from cadet.core.codec import encode as wire_encode
 from cadet.core.model_registry import ModelRegistry, device_for_models, torch_device_for
 from examples.reference.app import RefClientApp, ReferenceApp, RefServerApp
 
-# Pose fields a carla_air frame carries, logged per reply.
-POSE_FIELDS = ("x", "y", "z", "pitch_deg", "roll_deg", "yaw_deg")
+# Pose fields a carla_air frame carries, logged per reply: the drone's, then the
+# camera's as stamped on the image (the one that matches the pixels).
+POSE_FIELDS = (
+    "x",
+    "y",
+    "z",
+    "pitch_deg",
+    "roll_deg",
+    "yaw_deg",
+    "cam_x",
+    "cam_y",
+    "cam_z",
+    "cam_pitch_deg",
+    "cam_yaw_deg",
+)
 # COCO class index of "person", which is what the search looks for.
 _PERSON_CLASS = 0
 

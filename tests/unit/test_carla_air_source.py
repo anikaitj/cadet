@@ -49,7 +49,17 @@ class _FakeDrone:
         px = np.zeros((H, W, self.channels), dtype=np.uint8)
         px[:, :, 0] = 10  # blue in BGR(A)
         px[:, :, 2] = 200  # red
-        return [SimpleNamespace(height=H, width=W, image_data_uint8=px.tobytes(), time_stamp=7)]
+        cam = SimpleNamespace(x_val=1.5, y_val=2.0, z_val=-29.5)
+        return [
+            SimpleNamespace(
+                height=H,
+                width=W,
+                image_data_uint8=px.tobytes(),
+                time_stamp=7,
+                camera_position=cam,
+                camera_orientation=(-math.pi / 2, 0.0, 0.0),
+            )
+        ]
 
     def simGetVehiclePose(self, vehicle_name=""):
         self.calls.append(("simGetVehiclePose", vehicle_name))
@@ -58,6 +68,9 @@ class _FakeDrone:
 
     def simSetCameraPose(self, camera_name, pose, vehicle_name=""):
         self.calls.append(("simSetCameraPose", camera_name, pose, vehicle_name))
+
+    def simSetCameraFov(self, camera_name, fov, vehicle_name=""):
+        self.calls.append(("simSetCameraFov", camera_name, fov, vehicle_name))
 
     def enableApiControl(self, on, vehicle_name=""):
         self.calls.append(("enableApiControl", on))
@@ -181,6 +194,9 @@ def test_frames_carry_rgb_and_pose_and_stop_at_limit(tmp_path, drones):
     assert (f.meta["x"], f.meta["y"], f.meta["z"]) == (1.0, 2.0, -30.0)
     assert f.meta["yaw_deg"] == pytest.approx(90.0)
     assert f.meta["sim_time_ns"] == 7
+    # The camera pose comes from the image response itself.
+    assert (f.meta["cam_x"], f.meta["cam_z"]) == (1.5, -29.5)
+    assert f.meta["cam_pitch_deg"] == pytest.approx(-90.0)
     assert [m.meta["index"] for m in frames] == [0, 1, 2]
     assert src.map_name.endswith("Town10HD")
 
@@ -226,6 +242,42 @@ def test_endpoints_reach_the_clients(tmp_path, drones):
     src.next_frame()
     assert drones[0].calls[0][1:3] == ("10.1.2.3", 41500)
     assert ("simGetImages", "0", "d1") in drones[0].calls
+
+
+def test_each_client_node_reads_its_own_drone(tmp_path, drones):
+    raw = _config(carla_air={"vehicle_name": "d0", "vehicles": {"drone_2": "d2"}})
+    cfg = _load(tmp_path, raw)
+    for node, expected in (("drone_2", "d2"), ("drone_1", "d0"), (None, "d0")):
+        src = build_source(cfg, node_name=node)
+        src.open()
+        src.next_frame()
+        assert ("simGetImages", "0", expected) in drones[-1].calls
+
+
+def test_record_dir_saves_frames_and_poses(tmp_path, drones):
+    import json
+
+    rec = tmp_path / "rec"
+    src = build_source(_load(tmp_path, _config(record_dir=str(rec), limit=2)))
+    src.open()
+    while src.next_frame() is not None:
+        pass
+    src.close()
+    assert sorted(p.name for p in rec.glob("*.png")) == ["000000.png", "000001.png"]
+    lines = [json.loads(x) for x in (rec / "frames.jsonl").read_text().splitlines()]
+    assert [x["file"] for x in lines] == ["000000.png", "000001.png"]
+    assert lines[0]["z"] == -30.0
+    from PIL import Image
+
+    assert np.asarray(Image.open(rec / "000000.png"))[0, 0].tolist() == [200, 0, 10]
+
+
+def test_zoom_and_world_handle(tmp_path, drones):
+    src = build_source(_load(tmp_path, _config()))
+    src.open()
+    src.set_camera_fov(30)
+    assert ("simSetCameraFov", "0", 30.0, "") in drones[0].calls
+    assert src.world is not None
 
 
 def test_flight_helpers_call_airsim(tmp_path, drones):

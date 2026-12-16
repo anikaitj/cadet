@@ -342,6 +342,9 @@ class CarlaAirSettings(_Strict):
     # Seconds the AirSim RPC client waits on a call before giving up.
     airsim_timeout: float = 60.0
     vehicle_name: str = ""  # AirSim's default vehicle is the empty name
+    # Per client node, which AirSim vehicle it reads, for runs with several
+    # drones (one client node each). A node not named here uses vehicle_name.
+    vehicles: Dict[str, str] = Field(default_factory=dict)
 
 
 class DroneCamera(_Strict):
@@ -375,6 +378,10 @@ class CarlaAirSource(_Strict):
     camera: DroneCamera = Field(default_factory=DroneCamera)
     fps: float = 2.0  # pull rate; 0 = as fast as AirSim answers
     limit: Optional[int] = None  # cap on frames emitted (None = until the run stops)
+    # Directory to save every frame to (NNNNNN.png) with its metadata, one JSON
+    # line per frame in frames.jsonl, so a flight rendered once can be replayed
+    # (the folder is a valid `replay` source). None records nothing.
+    record_dir: Optional[str] = None
     # Expected map name (e.g. "Town10HD"); checked against the CARLA world when
     # connect_world is on, and refused on a mismatch. None skips the check.
     map: Optional[str] = None

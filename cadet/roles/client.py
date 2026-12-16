@@ -360,10 +360,10 @@ def build_client(
     run_id = "{}-r{}".format(run_id_base, rep)
     out_dir = prepare_output_dir(config, run_id)
 
-    # Source is selected by config.source.kind (carla / replay / synthetic / live).
+    # Source is selected by config.source.kind (carla / carla_air / replay / synthetic / live).
     from cadet.sources import build_source
 
-    source = build_source(config, logger=log)
+    source = build_source(config, logger=log, node_name=node_name)
 
     server = node_by_role(config, "server")
     if server is None:

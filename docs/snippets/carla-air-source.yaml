@@ -12,6 +12,7 @@ source:
     airsim_host: 127.0.0.1   # AirSim RPC
     airsim_port: 41451
     vehicle_name: ""         # AirSim's default drone
+    vehicles: {}             # per client node, e.g. {drone_2: Drone2}, for several drones
   camera:
     name: "0"
     width: 1280              # what settings.json gives the camera; checked, not set
@@ -20,6 +21,7 @@ source:
     pitch_deg: null          # set to point the camera; null leaves it alone
   fps: 2.0                   # pull rate; 0 = as fast as AirSim answers
   limit: 20                  # frames per run (not a default; null = until the run stops)
+  record_dir: null           # save frames + poses here to replay later
   map: Town10HD              # refused if the running map differs (not a default; null skips)
 nodes:
   - {name: drone, host: localhost, role: client, device: cpu}

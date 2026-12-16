@@ -12,8 +12,12 @@ framework works without CARLA installed.
 from cadet.core.source import Source
 
 
-def build_source(config, logger=None) -> Source:
-    """Construct the Source for ``config.source.kind``."""
+def build_source(config, logger=None, node_name=None) -> Source:
+    """Construct the Source for ``config.source.kind``.
+
+    ``node_name`` is the client node this process is. Only ``carla_air`` reads
+    it, to pick that node's drone when a run has several.
+    """
     kind = config.source.kind
     if kind == "carla":
         from cadet.sources.carla import CarlaSource
@@ -22,7 +26,7 @@ def build_source(config, logger=None) -> Source:
     if kind == "carla_air":
         from cadet.sources.carla_air import CarlaAirSource
 
-        return CarlaAirSource(config, logger=logger)
+        return CarlaAirSource(config, logger=logger, node_name=node_name)
     if kind == "replay":
         from cadet.sources.replay import ReplaySource
 

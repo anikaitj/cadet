@@ -189,7 +189,7 @@ See :doc:`howto/carla-air-source`.
    * - ``carla_air``
      - CarlaAirSettings
      - (defaults)
-     - CARLA world (``host``/``port``/``timeout``/``connect_world``) and AirSim (``airsim_host``, ``airsim_port`` 41451, ``airsim_timeout``, ``vehicle_name``) endpoints
+     - CARLA world (``host``/``port``/``timeout``/``connect_world``) and AirSim (``airsim_host``, ``airsim_port`` 41451, ``airsim_timeout``, ``vehicle_name``, per-node ``vehicles``) endpoints
    * - ``camera``
      - DroneCamera
      - (defaults)
@@ -202,6 +202,10 @@ See :doc:`howto/carla-air-source`.
      - int (optional)
      - ``None``
      - frames per run
+   * - ``record_dir``
+     - str (optional)
+     - ``None``
+     - save frames (PNG) and poses (``frames.jsonl``) for replay
    * - ``map``
      - str (optional)
      - ``None``

@@ -23,12 +23,19 @@ Config
 
 - Frames are RGB ``uint8`` arrays. ``frame.meta`` holds ``x``, ``y``, ``z``
   (AirSim NED metres, so ``z`` is negative above the origin), ``pitch_deg``,
-  ``roll_deg``, ``yaw_deg``, ``capture_time``, ``grab_s`` (how long the
-  ``simGetImages`` call took) and ``sim_time_ns``.
+  ``roll_deg``, ``yaw_deg`` (the drone, read just after the image),
+  ``cam_x``/``cam_y``/``cam_z``/``cam_pitch_deg``/``cam_yaw_deg`` (the camera,
+  stamped on the image itself, so the pose that matches the pixels on a moving
+  drone), ``capture_time``, ``grab_s`` (how long the ``simGetImages`` call
+  took) and ``sim_time_ns``.
 - The source never moves the drone. An app flies it from ``translate_action``
   through ``ctx.source``: ``take_off()``, ``fly_to(x, y, z, speed, wait=False)``,
-  ``hover()``, ``set_camera_pitch(deg)``, ``pose()``, or the raw AirSim client
-  as ``ctx.source.drone``.
+  ``hover()``, ``set_camera_pitch(deg)``, ``set_camera_fov(deg)`` (zoom),
+  ``pose()``, or the raw AirSim client as ``ctx.source.drone``. The CARLA world
+  is ``ctx.source.world`` (None with ``connect_world: false``), for ground truth
+  and spawning walkers. Its coordinates are CARLA's, not AirSim's NED frame.
+- Several drones: one client node per drone, and ``carla_air.vehicles`` maps
+  each node name to its AirSim vehicle.
 - In CARLA-Air the camera pitch sign has been observed reversed from AirSim's
   documentation (``-90`` pointed at the sky). Check the first frame before
   trusting a value; the aerial search example saves it as ``first_frame.jpg``.
@@ -44,6 +51,25 @@ CADET installed, for example a conda env mounted into an Ubuntu 22.04
 container. The server role has no simulator dependency and runs anywhere.
 OpenCV's wheel needs X11 libraries that a bare container lacks; the example
 encodes with Pillow for that reason.
+
+With ``connect_world: false`` the client needs only ``airsim`` (plain Python
+over msgpack-rpc) and no CARLA library, so it can run on Python 3.8, for
+example inside the NetWaggle image once ``airsim`` is installed there.
+
+Known limits
+------------
+
+- The simulator runs free; CADET does not pause or step it, so two runs of
+  the same config do not see identical frames.
+- The AirSim RPC from the client to the simulator is a second connection
+  next to the emulated link. Under ``netem`` or ``netwaggle`` the client's
+  namespace must still reach the simulator's port, and that traffic is not
+  meant to be shaped; this has not been run yet.
+- ``record_dir`` saves each frame losslessly with its pose, and the folder is
+  a valid ``replay`` source, but ``replay`` gives back the images and not the
+  poses (they stay in ``frames.jsonl``). Replaying a *closed-loop* search,
+  where the next view depends on the last answer, needs views rendered ahead
+  of time over a grid of positions; that is not built.
 
 Run the example
 ---------------

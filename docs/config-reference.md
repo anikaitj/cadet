@@ -290,6 +290,7 @@ Input from a drone camera in a running CARLA-Air simulator.
 | `camera` | DroneCamera | (defaults) |  |
 | `fps` | float | `2.0` |  |
 | `limit` | int (optional) | `None` |  |
+| `record_dir` | str (optional) | `None` |  |
 | `map` | str (optional) | `None` |  |
 
 ### `CarlaAirSettings`
@@ -306,6 +307,7 @@ How a run reaches a running CARLA-Air simulator.
 | `airsim_port` | int | `41451` |  |
 | `airsim_timeout` | float | `60.0` |  |
 | `vehicle_name` | str | `` |  |
+| `vehicles` | map[str -> str] | `{}` |  |
 
 ### `DroneCamera`
 
