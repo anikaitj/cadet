@@ -22,7 +22,7 @@ Config
   took) and ``sim_time_ns``.
 - With ``start`` set, the source takes API control, teleports the drone to
   that NED pose, starts a hover and waits ``settle_s`` before the first frame,
-  then logs the drone's speed and warns if it is still above 0.5 m/s. Use it:
+  then logs the drone's speed and warns if it is still above 1 m/s. Use it:
   a CARLA-Air drone left alone has been seen airborne with no controller,
   drifting at about 10 m/s, kilometres from where it started. Without
   ``start`` the source never moves the drone. An app flies it from ``translate_action``

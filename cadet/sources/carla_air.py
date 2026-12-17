@@ -54,6 +54,11 @@ from typing import Any, Dict, Optional
 
 from cadet.core.source import Frame, Source
 
+# Speed under which a reset drone counts as settled. On a live simulator a
+# teleported drone was still moving at 0.66 m/s after 2 s of hover while holding
+# its height and staying within 2 m, which is settled for any search at 40 m.
+_SETTLED_MPS = 1.0
+
 
 def decode_scene(response):
     """Return an ``(H, W, 3)`` RGB uint8 array from an uncompressed AirSim image.
@@ -425,7 +430,7 @@ class CarlaAirSource(Source):
             "[carla_air] drone reset to ({:.1f}, {:.1f}, {:.1f}); now at ({:.1f}, {:.1f}, "
             "{:.1f}), speed {:.2f} m/s".format(st.x, st.y, st.z, p["x"], p["y"], p["z"], speed)
         )
-        if speed > 0.5:
+        if speed > _SETTLED_MPS:
             self._log(
                 "[carla_air] WARNING: the drone is still moving at {:.2f} m/s after "
                 "{:.1f}s of hover".format(speed, st.settle_s)
